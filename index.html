@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CadenceLock (Lite) — Keystroke Rhythm Authenticator</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f172a;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --bad: #f43f5e;
+      --bad-bg: rgba(244, 63, 94, 0.14);
+      --warn: #f59e0b;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #0f1a33 0%, var(--bg) 60%);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px;
+    }
+
+    main {
+      width: 100%;
+      max-width: 680px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand { font-weight: 800; font-size: 1.15rem; color: var(--accent); letter-spacing: 0.02em; }
+    .mode-tabs { display: flex; gap: 6px; }
+
+    button {
+      background: #020617;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    button.active { background: var(--accent); color: #04101f; border-color: var(--accent); }
+    button.danger:hover { border-color: var(--bad); color: var(--bad); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    section.card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    h2 { margin: 0; font-size: 0.95rem; letter-spacing: 0.02em; }
+    p.sub { margin: 0; font-size: 0.84rem; color: var(--muted); line-height: 1.45; }
+
+    label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+    input[type="text"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: #020617;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 1rem;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .progress-pills { display: flex; gap: 8px; }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: #020617;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.done { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.84rem;
+    }
+    input[type="range"] { flex: 1; accent-color: var(--accent); }
+
+    /* Live Visual Cadence Bar */
+    .cadence-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cadence-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .cadence-row {
+      display: grid;
+      grid-template-columns: 76px 1fr 78px;
+      gap: 10px;
+      align-items: center;
+      font-size: 0.76rem;
+      font-family: ui-monospace, monospace;
+    }
+    .bars {
+      position: relative;
+      height: 18px;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .bar-expected {
+      position: absolute;
+      top: 2px;
+      left: 0;
+      height: 6px;
+      background: rgba(56, 189, 248, 0.75);
+      border-radius: 3px;
+      transition: width 0.12s ease;
+    }
+    .bar-actual {
+      position: absolute;
+      bottom: 2px;
+      left: 0;
+      height: 6px;
+      background: var(--ok);
+      border-radius: 3px;
+      transition: width 0.12s ease;
+    }
+    .bar-actual.mismatch { background: var(--bad); }
+
+    output.banner {
+      display: block;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      background: #020617;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    output.banner.ok { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+    output.banner.bad { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+    output.banner.warn { border-color: var(--warn); color: var(--warn); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">🔐 CadenceLock (Lite)</div>
+      <div class="mode-tabs">
+        <button id="tab-enroll" class="active">Enroll</button>
+        <button id="tab-verify">Verify / Unlock</button>
+      </div>
+    </header>
+
+    <!-- ENROLLMENT SECTION -->
+    <section class="card" id="view-enroll">
+      <div class="row">
+        <h2>Enrollment Mode (3 Repetitions)</h2>
+        <div class="progress-pills">
+          <span class="pill" id="rep-1">Rep 1</span>
+          <span class="pill" id="rep-2">Rep 2</span>
+          <span class="pill" id="rep-3">Rep 3</span>
+        </div>
+      </div>
+      <p class="sub">
+        Type a passphrase (e.g. <code>script wars 2026</code>) and press <strong>Enter</strong> 3 times to build your average inter-key rhythm profile. Copy-paste is blocked, held-key repeats are ignored, and <strong>Backspace</strong> safely pops the last timestamp.
+      </p>
+
+      <form id="form-enroll" autocomplete="off">
+        <label for="input-enroll">Passphrase</label>
+        <input id="input-enroll" type="text" placeholder="Type passphrase and press Enter..." spellcheck="false" />
+        <div class="row" style="margin-top: 12px;">
+          <button type="submit" class="active">Record Repetition</button>
+          <button type="button" id="btn-reset-profile" class="danger">Reset Saved Profile</button>
+        </div>
+      </form>
+
+      <output class="banner" id="enroll-status">No profile saved yet. Start Repetition 1.</output>
+    </section>
+
+    <!-- VERIFICATION SECTION -->
+    <section class="card hidden" id="view-verify">
+      <h2>Unlock / Verification Mode</h2>
+      <p class="sub">
+        Type your enrolled passphrase: <strong id="target-phrase-hint" style="color: var(--accent);">—</strong> and press <strong>Enter</strong>. Access depends on both exact text and your typing cadence.
+      </p>
+
+      <div class="slider-wrap">
+        <label for="tolerance-slider" style="white-space: nowrap;">Tolerance Threshold:</label>
+        <input id="tolerance-slider" type="range" min="30" max="95" value="65" />
+        <strong id="tolerance-val" style="min-width: 44px; text-align: right; color: var(--accent);">65%</strong>
+      </div>
+
+      <form id="form-verify" autocomplete="off">
+        <label for="input-verify">Live Typing Attempt</label>
+        <input id="input-verify" type="text" placeholder="Type your enrolled passphrase..." spellcheck="false" />
+        <div class="row" style="margin-top: 12px;">
+          <button type="submit" class="active">Verify Rhythm</button>
+          <button type="button" id="btn-clear-verify">Clear Attempt</button>
+        </div>
+      </form>
+
+      <output class="banner" id="verify-status">Waiting for your typing attempt...</output>
+
+      <div class="cadence-wrap">
+        <div class="row">
+          <span style="font-size: 0.78rem; font-weight: 700; color: var(--muted);">LIVE CADENCE BAR (Blue = Expected ms · Green/Red = Actual ms)</span>
+        </div>
+        <div class="cadence-grid" id="cadence-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "cadencelock_profile_v1";
+    const REQUIRED_REPS = 3;
+
+    // Enrolled profile: { phrase: string, avgIntervals: number[] }
+    let profile = null;
+    let enrollPhrase = "";
+    let enrollSamples = []; // Array of interval arrays
+
+    // Active keystroke timestamps (synced 1:1 with printable characters typed)
+    let enrollTimestamps = [];
+    let verifyTimestamps = [];
+
+    // DOM refs
+    const tabEnroll = document.getElementById("tab-enroll");
+    const tabVerify = document.getElementById("tab-verify");
+    const viewEnroll = document.getElementById("view-enroll");
+    const viewVerify = document.getElementById("view-verify");
+    const inputEnroll = document.getElementById("input-enroll");
+    const inputVerify = document.getElementById("input-verify");
+    const enrollStatus = document.getElementById("enroll-status");
+    const verifyStatus = document.getElementById("verify-status");
+    const targetPhraseHint = document.getElementById("target-phrase-hint");
+    const toleranceSlider = document.getElementById("tolerance-slider");
+    const toleranceVal = document.getElementById("tolerance-val");
+    const cadenceGrid = document.getElementById("cadence-grid");
+
+    // --- 1. High-Resolution Interval & Scoring Math ---
+    function getIntervals(timestamps) {
+      const deltas = [];
+      for (let i = 1; i < timestamps.length; i++) {
+        deltas.push(Math.round(timestamps[i] - timestamps[i - 1]));
+      }
+      return deltas;
+    }
+
+    // Score a single keystroke gap: 100 at exact match, linearly decaying with relative error
+    function scorePair(expectedMs, actualMs) {
+      const denom = Math.max(expectedMs, actualMs, 1);
+      const diff = Math.abs(actualMs - expectedMs);
+      return Math.max(0, Math.round((1 - diff / denom) * 100));
+    }
+
+    function computeOverallScore(expectedIntervals, actualIntervals) {
+      if (!expectedIntervals.length || expectedIntervals.length !== actualIntervals.length) return 0;
+      let sum = 0;
+      for (let i = 0; i < expectedIntervals.length; i++) {
+        sum += scorePair(expectedIntervals[i], actualIntervals[i]);
+      }
+      return Math.round(sum / expectedIntervals.length);
+    }
+
+    // --- 2. Strict Input Hygiene (No Paste, No Repeat, Synced Backspace & Modifiers) ---
+    function attachHygieneHandlers(inputEl, getBuffer, setBuffer, onUpdate) {
+      // Block copy/paste/drop
+      inputEl.addEventListener("paste", (e) => {
+        e.preventDefault();
+        setBanner(
+          inputEl === inputEnroll ? enrollStatus : verifyStatus,
+          "Copy-paste is disabled. Please type your passphrase manually.",
+          "warn"
+        );
+      });
+      inputEl.addEventListener("drop", (e) => e.preventDefault());
+
+      inputEl.addEventListener("keydown", (e) => {
+        // Ignore held-down key auto-repeats
+        if (e.repeat) return;
+
+        // Ignore non-character modifier & navigation keys (Shift, Control, Alt, Meta, CapsLock, Arrows, Tab, etc.)
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        const buf = getBuffer();
+
+        if (e.key === "Backspace") {
+          // Pop last timestamp so timestamps stay synced with the remaining characters
+          if (buf.length > 0) {
+            buf.pop();
+            setBuffer(buf);
+            if (onUpdate) onUpdate();
+          }
+          return;
+        }
+
+        // Only record single printable characters (e.key.length === 1); ignores Shift, Enter, Escape, etc.
+        if (e.key.length === 1) {
+          buf.push(performance.now());
+          setBuffer(buf);
+          if (onUpdate) onUpdate();
+        }
+      });
+    }
+
+    attachHygieneHandlers(
+      inputEnroll,
+      () => enrollTimestamps,
+      (v) => { enrollTimestamps = v; },
+      null
+    );
+
+    attachHygieneHandlers(
+      inputVerify,
+      () => verifyTimestamps,
+      (v) => { verifyTimestamps = v; },
+      () => renderLiveCadence()
+    );
+
+    // --- 3. Live Visual Cadence Bar ---
+    function renderLiveCadence() {
+      cadenceGrid.innerHTML = "";
+      if (!profile || !profile.avgIntervals.length) return;
+
+      const expected = profile.avgIntervals;
+      const actual = getIntervals(verifyTimestamps);
+      const maxMs = Math.max(400, ...expected, ...actual);
+      const threshold = Number(toleranceSlider.value);
+
+      for (let i = 0; i < expected.length; i++) {
+        const expMs = expected[i];
+        const actMs = actual[i];
+        const pairLabel = `${profile.phrase[i]}→${profile.phrase[i + 1]}`;
+
+        const row = document.createElement("div");
+        row.className = "cadence-row";
+
+        const lbl = document.createElement("span");
+        lbl.textContent = pairLabel;
+
+        const bars = document.createElement("div");
+        bars.className = "bars";
+
+        const expBar = document.createElement("div");
+        expBar.className = "bar-expected";
+        expBar.style.width = `${Math.min(100, (expMs / maxMs) * 100)}%`;
+        bars.appendChild(expBar);
+
+        const read = document.createElement("span");
+        read.style.textAlign = "right";
+
+        if (actMs !== undefined) {
+          const s = scorePair(expMs, actMs);
+          const actBar = document.createElement("div");
+          actBar.className = `bar-actual${s < threshold ? " mismatch" : ""}`;
+          actBar.style.width = `${Math.min(100, (actMs / maxMs) * 100)}%`;
+          bars.appendChild(actBar);
+          read.textContent = `${actMs}ms`;
+          read.style.color = s < threshold ? "var(--bad)" : "var(--ok)";
+        } else {
+          read.textContent = `${expMs}ms`;
+          read.style.color = "var(--muted)";
+        }
+
+        row.append(lbl, bars, read);
+        cadenceGrid.appendChild(row);
+      }
+    }
+
+    // --- 4. Enrollment Logic ---
+    document.getElementById("form-enroll").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = inputEnroll.value;
+
+      if (text.length < 4) {
+        setBanner(enrollStatus, "Use a passphrase of at least 4 characters.", "warn");
+        return;
+      }
+      if (enrollTimestamps.length !== text.length) {
+        enrollTimestamps = [];
+        inputEnroll.value = "";
+        setBanner(enrollStatus, "Timing desync detected — please retype cleanly without pasting.", "warn");
+        return;
+      }
+      if (enrollSamples.length > 0 && text !== enrollPhrase) {
+        inputEnroll.value = "";
+        enrollTimestamps = [];
+        setBanner(enrollStatus, `Must match Repetition 1 ("${enrollPhrase}"). Try again.`, "bad");
+        return;
+      }
+
+      if (enrollSamples.length === 0) enrollPhrase = text;
+      enrollSamples.push(getIntervals(enrollTimestamps));
+      enrollTimestamps = [];
+      inputEnroll.value = "";
+      updateRepPills();
+
+      if (enrollSamples.length < REQUIRED_REPS) {
+        setBanner(
+          enrollStatus,
+          `Repetition ${enrollSamples.length}/${REQUIRED_REPS} recorded. Type "${enrollPhrase}" again.`,
+          "ok"
+        );
+      } else {
+        const len = enrollSamples[0].length;
+        const avgIntervals = [];
+        for (let i = 0; i < len; i++) {
+          let sum = 0;
+          for (let r = 0; r < REQUIRED_REPS; r++) sum += enrollSamples[r][i];
+          avgIntervals.push(Math.round(sum / REQUIRED_REPS));
+        }
+        profile = { phrase: enrollPhrase, avgIntervals };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+        targetPhraseHint.textContent = profile.phrase;
+        enrollSamples = [];
+        updateRepPills();
+        setBanner(
+          enrollStatus,
+          `Profile enrolled & saved for "${profile.phrase}"! Switch to Verify / Unlock.`,
+          "ok"
+        );
+        renderLiveCadence();
+      }
+    });
+
+    document.getElementById("btn-reset-profile").addEventListener("click", () => {
+      profile = null;
+      enrollPhrase = "";
+      enrollSamples = [];
+      enrollTimestamps = [];
+      verifyTimestamps = [];
+      inputEnroll.value = "";
+      inputVerify.value = "";
+      localStorage.removeItem(STORAGE_KEY);
+      targetPhraseHint.textContent = "—";
+      cadenceGrid.innerHTML = "";
+      updateRepPills();
+      setBanner(enrollStatus, "Profile cleared. Start Repetition 1.", "warn");
+    });
+
+    // --- 5. Verification Logic ---
+    document.getElementById("form-verify").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!profile) {
+        setBanner(verifyStatus, "No enrolled profile found. Complete Enrollment first.", "warn");
+        return;
+      }
+
+      const text = inputVerify.value;
+      if (text !== profile.phrase) {
+        setBanner(verifyStatus, "ACCESS DENIED — Passphrase text does not match.", "bad");
+        return;
+      }
+
+      const actualIntervals = getIntervals(verifyTimestamps);
+      const score = computeOverallScore(profile.avgIntervals, actualIntervals);
+      const threshold = Number(toleranceSlider.value);
+
+      if (score >= threshold) {
+        setBanner(
+          verifyStatus,
+          `ACCESS GRANTED — Cadence match: ${score}% (threshold: ${threshold}%).`,
+          "ok"
+        );
+      } else {
+        setBanner(
+          verifyStatus,
+          `ACCESS DENIED — Text matched, but cadence was ${score}% (needed >= ${threshold}%).`,
+          "bad"
+        );
+      }
+      renderLiveCadence();
+    });
+
+    document.getElementById("btn-clear-verify").addEventListener("click", () => {
+      inputVerify.value = "";
+      verifyTimestamps = [];
+      setBanner(verifyStatus, "Waiting for your typing attempt...", "");
+      renderLiveCadence();
+      inputVerify.focus();
+    });
+
+    toleranceSlider.addEventListener("input", () => {
+      toleranceVal.textContent = `${toleranceSlider.value}%`;
+      renderLiveCadence();
+    });
+
+    // --- 6. Tabs & Helpers ---
+    function switchMode(mode) {
+      const isEnroll = mode === "enroll";
+      tabEnroll.classList.toggle("active", isEnroll);
+      tabVerify.classList.toggle("active", !isEnroll);
+      viewEnroll.classList.toggle("hidden", !isEnroll);
+      viewVerify.classList.toggle("hidden", isEnroll);
+      if (isEnroll) inputEnroll.focus();
+      else {
+        renderLiveCadence();
+        inputVerify.focus();
+      }
+    }
+    tabEnroll.onclick = () => switchMode("enroll");
+    tabVerify.onclick = () => switchMode("verify");
+
+    function updateRepPills() {
+      for (let i = 1; i <= REQUIRED_REPS; i++) {
+        document.getElementById(`rep-${i}`).classList.toggle("done", enrollSamples.length >= i);
+      }
+    }
+
+    function setBanner(el, msg, cls) {
+      el.textContent = msg;
+      el.className = `banner${cls ? " " + cls : ""}`;
+    }
+
+    // Restore saved profile on load
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (saved && saved.phrase && Array.isArray(saved.avgIntervals)) {
+        profile = saved;
+        targetPhraseHint.textContent = profile.phrase;
+        setBanner(enrollStatus, `Loaded saved profile for "${profile.phrase}". Ready to verify.`, "ok");
+        renderLiveCadence();
+      }
+    } catch (_) {}
+  </script>
+</body>
+</html>
